@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LIA Chat Widget</title>
+    <link rel="stylesheet" href="lia-chat.css">
+</head>
+<body>
+
+<!-- WIDGET CONTAINER -->
+<div id="lia-chat-widget">
+
+    <!-- FLOATING TOGGLE BUTTON -->
+    <button id="lia-toggle-btn" onclick="toggleChat()">
+        <!-- Chat Icon -->
+        <svg id="lia-icon-chat" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <!-- Close Icon -->
+        <svg id="lia-icon-close" style="display:none;" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+
+    <!-- CHAT WINDOW -->
+    <div id="lia-chat-window">
+
+        <!-- HEADER -->
+        <div class="lia-header">
+            <div class="lia-header-left">
+                <div class="lia-avatar">L</div>
+                <div class="lia-header-info">
+                    <h3>Lia Support</h3>
+                    <p>Online | eMudhra</p>
+                </div>
+            </div>
+
+            <!-- Refresh Button -->
+            <button class="lia-refresh-btn" onclick="startNewChat()" title="Start New Chat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+                    <path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- MESSAGES -->
+        <div class="lia-messages" id="lia-messages">
+            <div class="lia-message bot">
+                Hello! 👋 I'm Lia.<br>
+                Please enter your <b>10-digit mobile number</b> to verify your identity.
+            </div>
+        </div>
+
+        <!-- TYPING INDICATOR -->
+        <div class="lia-typing" id="lia-typing">
+            <span></span><span></span><span></span>
+        </div>
+
+        <!-- INPUT AREA -->
+        <div class="lia-input-area">
+            <div class="lia-input-row">
+                <input type="text" id="lia-input" placeholder="Type here..." autocomplete="off">
+                <button id="lia-send-btn">➤</button>
+            </div>
+            <div class="lia-disclaimer">
+                This chat is powered by AI. Do not share sensitive information.
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- SCRIPTS -->
+<script src="config.js"></script>
+<script src="lia-chat.js"></script>
+
+</body>
+</html>

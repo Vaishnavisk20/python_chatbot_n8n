@@ -1,0 +1,129 @@
+======================================
+  HOW TO RUN - LIA SUPPORT CHAT BOT
+======================================
+
+This is a full-stack application with:
+- Backend: Python FastAPI server
+- Frontend: HTML/CSS/JavaScript chat widget
+
+--------------------------------------
+PREREQUISITES
+--------------------------------------
+1. Python 3.8+ installed
+2. pip (Python package manager)
+3. A web browser (Chrome, Firefox, Edge, etc.)
+
+--------------------------------------
+STEP 1: INSTALL DEPENDENCIES
+--------------------------------------
+Open PowerShell/Terminal in the project folder and run:
+
+    pip install -r requirements.txt
+
+This will install:
+- fastapi (Web framework)
+- uvicorn (ASGI server)
+- langchain & langchain-openai (AI agent)
+- psycopg2-binary (PostgreSQL database)
+- python-dotenv (Environment variables)
+- faiss-cpu (Vector store for RAG)
+- And other dependencies
+
+--------------------------------------
+STEP 2: CONFIGURE ENVIRONMENT
+--------------------------------------
+Create a .env file in the root directory with your API keys and settings:
+
+    OPENAI_API_KEY=your_openai_api_key_here
+    DATABASE_URL=your_postgresql_connection_string
+    # Add other required environment variables
+
+--------------------------------------
+STEP 3: START THE BACKEND SERVER
+--------------------------------------
+From the project root directory, run:
+
+    uvicorn backend.main:app --reload
+
+The server will start at: http://localhost:8000
+
+- Use --reload for auto-restart on code changes
+- The API will be available at http://localhost:8000
+- Check health status at: http://localhost:8000/
+- Chat endpoint: POST http://localhost:8000/chat
+
+--------------------------------------
+STEP 4: OPEN THE FRONTEND
+--------------------------------------
+Option A - Simple File Open:
+1. Navigate to the frontend/ folder
+2. Double-click index.html to open in your browser
+
+Option B - Using a Local Server (Recommended):
+1. In PowerShell, navigate to the frontend folder:
+   cd frontend
+
+2. If you have Python's http.server:
+   python -m http.server 3000
+
+3. Open browser to: http://localhost:3000
+
+--------------------------------------
+STEP 5: TEST THE APPLICATION
+--------------------------------------
+1. Backend should be running on http://localhost:8000
+2. Frontend should be loaded in your browser
+3. Click the chat widget toggle button
+4. Send a test message like "Hi" or "Help me track my order"
+5. The chat should connect to the backend and respond
+
+--------------------------------------
+API ENDPOINTS
+--------------------------------------
+GET  /           - Health check
+POST /chat       - Send chat message
+                   Body: {"session_id": "123", "message": "Your message"}
+
+--------------------------------------
+TROUBLESHOOTING
+--------------------------------------
+- If port 8000 is busy: Use --port flag
+  uvicorn backend.main:app --reload --port 8001
+
+- Check frontend config.js - Should point to correct backend URL
+  Default DEV: http://localhost:8000
+
+- CORS issues: Backend already has CORS middleware enabled
+
+- Database errors: Ensure PostgreSQL is running and .env is configured
+
+- Import errors: Verify all dependencies are installed (requirements.txt)
+
+--------------------------------------
+PROJECT STRUCTURE
+--------------------------------------
+backend/
+  - main.py          : FastAPI server & main endpoints
+  - agent.py         : LangChain AI agent setup
+  - auth.py          : OTP & mobile verification
+  - tools.py         : External API integrations
+  - database.py      : PostgreSQL logging
+  - knowledge_base.py: RAG/Vector store
+  - state_manager.py : Session state management
+
+frontend/
+  - index.html       : Chat widget UI
+  - lia-chat.js      : Chat widget logic
+  - lia-chat.css     : Styling
+  - config.js        : Environment configuration
+
+======================================
+        QUICK START SUMMARY
+======================================
+1. pip install -r requirements.txt
+2. Create .env file with API keys
+3. uvicorn backend.main:app --reload
+4. Open frontend/index.html in browser
+5. Start chatting!
+
+======================================

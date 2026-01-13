@@ -1,0 +1,1074 @@
+================================================================================
+                    LIA SUPPORT BOT - COMPLETE CODE DOCUMENTATION
+                          (Simple & Understandable Explanation)
+================================================================================
+
+This project is a CHATBOT system for eMudhra customer support with:
+- OTP-based mobile number verification
+- AI-powered responses using OpenAI GPT
+- Human agent handover capability  
+- Knowledge base search (FAQs & Error documents)
+- PostgreSQL database logging
+- Full-stack web interface
+
+================================================================================
+                           BACKEND FILES (Python/FastAPI)
+================================================================================
+
+------------------------------------------------------------------------
+1. main.py - THE BRAIN OF THE APPLICATION (Main Server File)
+------------------------------------------------------------------------
+
+PURPOSE: This is the central hub that runs the entire backend server.
+It receives messages from users, handles authentication, talks to the AI,
+and manages handover to human agents.
+
+KEY IMPORTS & WHY THEY'RE USED:
+
+- fastapi, FastAPI: Web framework to create API endpoints (like /chat, /send)
+- CORSMiddleware: Allows frontend (browser) to talk to backend (different domains)
+- pydantic, BaseModel: Validates incoming data structure (ensures correct format)
+- dotenv, load_dotenv: Loads secret API keys from .env file (security)
+- requests: Makes HTTP calls to external APIs (Ameyo, eMudhra APIs)
+- re: Regular expressions - pattern matching for phone/Aadhaar/PAN masking
+- json: Converts Python objects to JSON format and vice versa
+- uuid: Generates unique IDs for tracking messages
+- BackgroundTasks: Runs tasks asynchronously (like database logging) without blocking
+
+IMPORTED CUSTOM MODULES:
+
+- auth.py: send_otp(), verify_otp() - Handles OTP generation and validation
+- agent.py: get_agent_executor() - Creates the AI agent that answers questions
+- tools.py: get_application_details() - Fetches user's application data
+- database.py: log_chat_to_db() - Saves chat history to PostgreSQL
+- state_manager.py: StateManager - Manages user session data in database
+
+IMPORTANT CODE SECTIONS:
+
+A. CHAT_HISTORY = {} (Line 32)
+   - In-memory storage for conversation context (user + bot messages)
+   - Used by AI to understand conversation flow
+
+B. mask_sensitive_info() Function (Lines 48-69)
+   - WHAT IT DOES: Hides sensitive information for privacy
+   - Masks Aadhaar (12 digits) → Shows only first & last digit
+   - Masks Mobile (10 digits) → Shows only first & last digit  
+   - Masks PAN (10 chars) → Shows only first & last character
+   - WHY: Protects user data when storing in database or sending to AI
+
+C. send_to_ameyo() Function (Lines 75-114)
+   - WHAT IT DOES: Forwards user messages to Ameyo (Live Agent System)
+   - Creates a payload with user info and message
+   - Sends HTTP POST request to Ameyo API
+   - WHY: When AI can't help, human agents need to receive the conversation
+
+D. receive_from_ameyo() Endpoint (Lines 120-136)
+   - WHAT IT DOES: Receives messages FROM human agents TO users
+   - Webhook endpoint that Ameyo calls when agent replies
+   - Queues the agent's message so frontend can pick it up
+   - Logs the agent message in database
+
+E. poll_messages() Endpoint (Lines 142-145)
+   - WHAT IT DOES: Allows frontend to check for new agent messages
+   - Frontend calls this every 3 seconds
+   - Returns any queued messages from human agents
+   - WHY: Real-time communication without WebSocket complexity
+
+F. chat_endpoint() - MAIN CHAT LOGIC (Lines 151-351)
+   - WHAT IT DOES: Handles ALL user messages and orchestrates the flow
+   
+   FLOW BREAKDOWN:
+   
+   1. Load Session State (Lines 156-159)
+      - Checks if user is verified (passed OTP)
+      - Gets current conversation state (init, waiting_for_otp, verified, handover_active)
+   
+   2. PII Masking Decision (Lines 166-170)
+      - If user is verified OR in handover mode: MASK sensitive data
+      - Otherwise: Keep raw input (needed for OTP entry)
+   
+   3. Handover Mode Check (Lines 177-186)
+      - If user is connected to human agent:
+        * Send RAW message to agent (unmasked)
+        * Log MASKED message to database
+        * Return empty response (frontend polls for agent reply)
+   
+   4. Authentication Flow (Lines 192-268)
+      
+      SCENARIO 1: Waiting for OTP (Lines 196-246)
+      - User has entered mobile, now entering OTP
+      - Calls verify_otp() with the code user entered
+      - If correct:
+        * Marks user as verified
+        * Auto-fetches application details using get_application_details()
+        * Formats a nice response with timeline, product info, payment status
+      - If wrong: Asks to try again
+      
+      SCENARIO 2: Initial Mobile Entry (Lines 249-268)
+      - Checks if input is exactly 10 digits (mobile number)
+      - Calls send_otp() to send verification code
+      - Saves state as "waiting_for_otp"
+   
+   5. AI Agent Flow (Lines 274-282)
+      - User is verified, now AI handles the questions
+      - Sends message to AI agent with conversation history
+      - AI searches knowledge base, calls tools, generates response
+   
+   6. Handover Detection (Lines 290-313)
+      - Checks if AI response contains "HANDOVER_REQUIRED" token
+      - If yes:
+        * Removes the token from visible message
+        * Sends user to Ameyo live agent system
+        * Changes state to "handover_active"
+        * All future messages go to human agent
+   
+   7. Standard Logging (Lines 316-320)
+      - Saves conversation to chat history (for AI context)
+      - Logs to database (for records)
+
+------------------------------------------------------------------------
+2. agent.py - AI AGENT SETUP (Brain Configuration)
+------------------------------------------------------------------------
+
+PURPOSE: Creates and configures the AI agent that answers user questions.
+Think of this as setting up the AI's brain and giving it tools to use.
+
+KEY IMPORTS & WHY:
+
+- langchain_openai.ChatOpenAI: The actual GPT model from OpenAI
+- langchain.agents: Framework to create intelligent agents that can use tools
+- create_openai_tools_agent: Special function to make AI that knows when to use tools
+- ChatPromptTemplate: Structures how we talk to the AI (system prompt + history + input)
+- MessagesPlaceholder: Allows dynamic insertion of chat history
+
+IMPORTED MODULES:
+
+- tools.py: All the tools AI can use (search FAQ, track shipment, etc.)
+- prompts.py: LIA_SYSTEM_PROMPT - The personality and rules for the AI
+
+IMPORTANT CODE:
+
+A. get_agent_executor() Function
+   - WHAT IT DOES: Assembles the complete AI agent
+   
+   1. Creates GPT-4o-mini model with temperature=0
+      - temperature=0 means: Give consistent, factual answers (no creativity)
+   
+   2. Defines tools list (Line 10-13)
+      - These are actions AI can perform:
+        * get_purchase_links: Find product buying pages
+        * track_shipment: Check delivery status
+        * get_application_details: Fetch user's application info
+        * faqdoc: Search FAQ document
+        * errordscdoc: Search error solutions document
+        * website_search: Search eMudhra website
+        * query_data_tool: Combined knowledge base search
+   
+   3. Creates prompt template (Lines 15-20)
+      - system: The rules/personality (LIA_SYSTEM_PROMPT)
+      - chat_history: Previous conversation (so AI remembers)
+      - input: Current user message
+      - agent_scratchpad: AI's thinking process
+   
+   4. Returns AgentExecutor
+      - This is the complete AI system ready to receive questions
+
+------------------------------------------------------------------------
+3. auth.py - OTP AUTHENTICATION (Security & Verification)
+------------------------------------------------------------------------
+
+PURPOSE: Sends OTP to user's mobile and verifies the code they enter.
+Integrates with eMudhra's internal authentication API.
+
+KEY IMPORTS & WHY:
+
+- hashlib: Creates SHA256 hash for API security (authentication)
+- requests: Makes HTTP calls to eMudhra OTP API
+- datetime, timedelta, timezone: Handles Indian Standard Time (IST) formatting
+- os: Reads API keys from environment variables
+
+IMPORTANT CODE:
+
+A. get_ist_timestamp() Function (Lines 6-10)
+   - WHAT IT DOES: Gets current time in IST format
+   - WHY: eMudhra API requires exact timestamp in IST timezone
+   - FORMAT: "2025-12-16T14:30:45"
+
+B. send_otp() Function (Lines 12-66)
+   - WHAT IT DOES: Sends OTP code to user's mobile number
+   
+   STEP-BY-STEP:
+   1. Creates timestamp & transaction ID (Lines 17-18)
+   2. Generates security hash (Lines 19-23)
+      - Combines: CLIENT_ACCESS_KEY + timestamp + transaction_id
+      - Hashes with SHA256
+      - WHY: Proves the request is authentic
+   
+   3. Builds API payload (Lines 25-35)
+      - Contains metadata (version, timestamp, client code)
+      - Contains user's mobile number
+   
+   4. Sends POST request to API (Line 42)
+      - verify=False: Ignores SSL certificate (for internal networks)
+   
+   5. Extracts session_id from response (Lines 46-53)
+      - This ID is needed later to verify the OTP
+      - Checks multiple possible field names (API inconsistency handling)
+   
+   6. Returns success status + session_id (Line 58)
+
+C. verify_otp() Function (Lines 68-112)
+   - WHAT IT DOES: Checks if the OTP code user entered is correct
+   
+   STEP-BY-STEP:
+   1. Checks if session_id exists (Lines 72-73)
+      - Without it, verification impossible
+   
+   2. Creates new hash and payload (Lines 75-90)
+      - Similar to send_otp but includes:
+        * sessionId from previous step
+        * The OTP code user typed
+   
+   3. Sends verification request (Line 95)
+   
+   4. Checks response status (Lines 99-103)
+      - If status = "1": OTP is correct ✅
+      - Otherwise: OTP is wrong or expired ❌
+
+------------------------------------------------------------------------
+4. tools.py - AI TOOLS (Actions AI Can Perform)
+------------------------------------------------------------------------
+
+PURPOSE: Defines all the functions (tools) that the AI agent can use
+to answer user questions. Each tool does a specific task.
+
+KEY IMPORTS & WHY:
+
+- langchain.tools.tool: Decorator that converts Python functions into AI tools
+- requests: Makes API calls to external services
+- hashlib: Security hashing for API authentication
+- DuckDuckGoSearchRun: Web search capability
+- knowledge_base: FAQ and Error document retrievers
+
+TOOL DEFINITIONS:
+
+A. @tool decorator
+   - WHAT IT DOES: Tells the AI "this function is available for you to use"
+   - The AI reads the docstring (description) to know when to use it
+
+B. get_purchase_links(product_type: str) - Lines 11-19
+   - WHAT IT DOES: Returns website URLs for buying products
+   - EXAMPLE: User asks "where to buy DSC?" → Returns eMudhra purchase link
+   - WHY: Helps users find buying pages quickly
+
+C. track_shipment(awb_number: str) - Lines 21-24
+   - WHAT IT DOES: Would track delivery using tracking number
+   - CURRENTLY: Placeholder (needs Shiprocket API setup)
+   - WHY: Users want to know "where is my delivery?"
+
+D. get_application_details(query: str) - Lines 26-48
+   - WHAT IT DOES: Fetches user's digital signature application status
+   - HOW IT WORKS:
+     1. Takes mobile number as input
+     2. Creates authentication hash (same as auth.py)
+     3. Calls eMudhra API endpoint: /CustomerCareAPI/getApplicationDetails
+     4. Returns JSON with:
+        - Application number, status, timeline
+        - Certificate details, validity, expiry
+        - Payment information
+   - WHY: Auto-fetches user's application info after OTP verification
+
+E. faqdoc(query: str) - Lines 54-70
+   - WHAT IT DOES: Searches the FAQ knowledge base
+   - HOW IT WORKS:
+     1. AI sends a question (e.g., "What is DSC?")
+     2. Uses FAISS vector database to find relevant FAQ chunks
+     3. Returns matching answers from FAQ document
+   - DEBUG FEATURE: Prints search results to console (Lines 61-65)
+   - WHY: Answers common questions without human intervention
+
+F. errordscdoc(query: str) - Lines 72-87
+   - WHAT IT DOES: Searches error troubleshooting database
+   - EXAMPLE: User says "Error code 1203" → Finds solution
+   - SAME LOGIC as faqdoc but searches different document
+
+G. website_search(query: str) - Lines 89-99
+   - WHAT IT DOES: Searches eMudhra website using DuckDuckGo
+   - HOW IT WORKS:
+     1. Adds "site:emudhradigital.com" to search query
+     2. Uses DuckDuckGo to search only within that domain
+     3. Returns search results
+   - WHY: Fallback when FAQ/Error docs don't have answer
+
+H. query_data_tool(query: str) - Lines 101-109
+   - WHAT IT DOES: Combines FAQ + Error search in one call
+   - Returns results from both knowledge bases
+   - WHY: Broad search across all available knowledge
+
+------------------------------------------------------------------------
+5. database.py - DATABASE LOGGING (Record Keeping)
+------------------------------------------------------------------------
+
+PURPOSE: Saves all chat conversations to PostgreSQL database for:
+- Record keeping
+- Analytics
+- Compliance/audit trail
+
+KEY IMPORTS & WHY:
+
+- psycopg2: Python library to connect and interact with PostgreSQL
+- json: Converts Python data to JSON format (for JSONB storage)
+- datetime: Timestamps for when conversations happen
+
+IMPORTANT CODE:
+
+A. Database Table Structure (Lines 10-18)
+   - TABLE: chat_transaction_logs
+   - FIELDS:
+     * session_id: Unique browser session ID (PRIMARY KEY)
+     * mobile_number: User's phone number
+     * txn_start_time: When conversation started
+     * txn_end_time: Last message time
+     * chat_messages: JSON array of all messages
+     * updated_at: Auto-updates on every change
+
+B. get_db_connection() Function (Lines 20-30)
+   - WHAT IT DOES: Connects to PostgreSQL database
+   - Reads connection URL from environment variable: POSTGRES_DB_URL
+   - Returns connection object
+
+C. log_chat_to_db() Function (Lines 32-96)
+   - WHAT IT DOES: Saves/updates chat messages in database
+   
+   PARAMETERS:
+   - session_id: Browser session ID
+   - mobile: User's phone number
+   - user_msg: What user said
+   - bot_msg: What bot/agent replied
+   - sender_role: "bot" or "agent" (who sent the response)
+   
+   HOW IT WORKS:
+   1. Creates new message objects (Lines 46-60)
+      - Adds user message with timestamp
+      - Adds bot/agent response with timestamp
+   
+   2. UPSERT Logic (Lines 67-82)
+      - UPSERT = INSERT if new, UPDATE if exists
+      - If session_id exists: APPENDS new messages to existing array
+      - If session_id is new: CREATES new record
+      - Uses PostgreSQL JSONB operators (|| means append)
+   
+   3. Runs in background (called via BackgroundTasks)
+      - Doesn't block main chat flow
+      - WHY: Database operations shouldn't slow down responses
+
+------------------------------------------------------------------------
+6. knowledge_base.py - RAG SYSTEM (Knowledge Retrieval)
+------------------------------------------------------------------------
+
+PURPOSE: Downloads FAQ and Error documents from Google Docs, converts
+them into searchable vector databases using AI embeddings.
+
+RAG = Retrieval Augmented Generation (Find relevant info, then answer)
+
+KEY IMPORTS & WHY:
+
+- dotenv, load_dotenv: Loads OpenAI API key (CRITICAL: Must be first!)
+- requests: Downloads Google Docs as text files
+- FAISS: Facebook AI Similarity Search - fast vector database
+- OpenAIEmbeddings: Converts text to numeric vectors (embeddings)
+- RecursiveCharacterTextSplitter: Breaks documents into chunks
+- Document: LangChain document format
+
+IMPORTANT CODE:
+
+A. Environment Loading (Lines 2-3)
+   - CRITICAL: load_dotenv() must run BEFORE any OpenAI imports
+   - WHY: OpenAI library needs API key immediately
+
+B. Google Doc IDs (Lines 12-13)
+   - FAQ_DOC_ID: Points to FAQ Google Document
+   - ERROR_DOC_ID: Points to Error Solutions Document
+   - Public Google Docs can be downloaded as text using export URL
+
+C. download_google_doc() Function (Lines 19-31)
+   - WHAT IT DOES: Downloads Google Doc as plain text
+   - URL FORMAT: https://docs.google.com/document/{file_id}/export?format=txt
+   - Cleans up extra newlines from export
+   - Returns cleaned text
+
+D. create_retriever_from_text() Function (Lines 33-49)
+   - WHAT IT DOES: Converts text document into searchable database
+   
+   STEP-BY-STEP:
+   1. Splits text into chunks (Lines 37-38)
+      - chunk_size=800: Each chunk is ~800 characters
+      - chunk_overlap=150: Chunks share 150 chars to maintain context
+      - WHY: AI works better with smaller, focused pieces
+   
+   2. Creates Document objects (Line 40)
+      - Wraps each chunk with metadata (source name)
+   
+   3. Creates FAISS vector store (Line 45)
+      - Converts each chunk to embedding (numeric vector)
+      - Stores in FAISS index for fast similarity search
+   
+   4. Returns retriever (Line 48)
+      - k=5: Return top 5 most relevant chunks
+      - WHY: More results = better chance of finding answer
+
+E. Initialization Section (Lines 52-61)
+   - Runs automatically when module is imported
+   - Downloads both documents
+   - Creates both retrievers
+   - Prints status (Lines 55, 58, 61)
+   - WHY: Knowledge base ready before any questions arrive
+
+------------------------------------------------------------------------
+7. state_manager.py - SESSION STATE MANAGEMENT (Memory System)
+------------------------------------------------------------------------
+
+PURPOSE: Manages user session data in PostgreSQL database. Remembers:
+- Is user verified? What's their mobile number?
+- What state are they in? (waiting for OTP, verified, handover, etc.)
+- Queue of messages from human agents
+- AI conversation history
+
+KEY IMPORTS & WHY:
+
+- psycopg2: PostgreSQL database connection
+- json: Convert Python dicts to JSON for database storage
+- HumanMessage, AIMessage: LangChain message types
+
+DATABASE TABLE:
+
+- TABLE: active_user_sessions
+- FIELDS:
+  * session_id: Browser session ID (PRIMARY KEY)
+  * session_data: JSON object with all session info
+  * updated_at: Last modification time
+
+IMPORTANT CODE:
+
+A. _get_connection() (Lines 11-18)
+   - Private method (underscore prefix)
+   - Returns database connection
+
+B. _get_data() (Lines 21-36)
+   - WHAT IT DOES: Fetches session data from database
+   - Returns Python dictionary
+   - If session doesn't exist: Returns empty dict {}
+
+C. _set_data() (Lines 39-54)
+   - WHAT IT DOES: Saves/updates session data in database
+   - Uses UPSERT (INSERT or UPDATE)
+   - Automatically updates timestamp
+
+D. update_session() (Lines 61-64)
+   - WHAT IT DOES: Merges new data with existing data
+   - EXAMPLE: 
+     Current: {"verified": False}
+     Update: {"mobile": "9876543210"}
+     Result: {"verified": False, "mobile": "9876543210"}
+
+E. get_state() / set_state() (Lines 66-71)
+   - Simple wrappers around get_data/set_data
+   - Makes code more readable
+
+F. get_verified_user() (Lines 73-78)
+   - WHAT IT DOES: Checks if user is verified
+   - Returns mobile number if verified
+   - Returns None if not verified
+
+G. clear_previous_sessions_for_mobile() (Lines 85-94)
+   - WHAT IT DOES: Deletes old sessions for same mobile number
+   - WHY: Prevents duplicate sessions when user returns
+   - Called when user enters mobile number
+
+H. queue_agent_message() (Lines 97-106)
+   - WHAT IT DOES: Stores messages from human agents
+   - Appends to agent_queue array
+   - Avoids duplicates (Line 102)
+
+I. get_agent_messages() (Lines 108-116)
+   - WHAT IT DOES: Retrieves queued agent messages
+   - Clears the queue after retrieval
+   - WHY: Frontend polls this to show agent responses
+
+J. get_chat_history() (Lines 123-133)
+   - WHAT IT DOES: Retrieves AI conversation history from database
+   - Converts JSON to LangChain message objects
+   - WHY: AI needs conversation context to give coherent answers
+
+K. update_chat_history() (Lines 135-147)
+   - WHAT IT DOES: Appends new messages to history
+   - Implements sliding window (keeps last 20 messages only)
+   - WHY: Prevents database from growing too large
+
+------------------------------------------------------------------------
+8. prompts.py - AI SYSTEM PROMPT (AI Personality & Rules)
+------------------------------------------------------------------------
+
+PURPOSE: Defines HOW the AI should behave, what it can do, and what
+rules it must follow. This is like the AI's instruction manual.
+
+KEY CONTENT:
+
+A. LIA_SYSTEM_PROMPT (Lines 3-83)
+   - This is a LONG text that tells the AI:
+   
+   1. Who it is: "You are Lia, eMudhra Digital Trust Support Agent"
+   
+   2. Session Rules (Lines 7-14)
+      - Auto-fetch application details ONCE when session starts
+      - Never auto-fetch again unless user asks
+      - WHY: Prevents excessive API calls
+   
+   3. Security Rule (Lines 16-20)
+      - ONLY use verified mobile number
+      - Reject requests for other numbers
+      - WHY: Privacy & security protection
+   
+   4. Handover Rule (Lines 22-24)
+      - Use {{HANDOVER_REQUIRED}} token to transfer to human
+      - Only when user explicitly asks for human agent
+   
+   5. Valid/Invalid Topics (Lines 30-34)
+      - VALID: DSC, SSL, Tokens, PKI, Errors, Application Status
+      - INVALID: Weather, sports, general programming, etc.
+   
+   6. Search Chain (Lines 36-62)
+      - STEP 1: query_data_tool() - Search knowledge base FIRST
+      - STEP 2: faqdoc() or errordscdoc() - Try specific docs
+      - STEP 3: website_search() - Search eMudhra website
+      - STEP 4: Reject or offer human handoff
+      
+      WHY THIS ORDER: 
+      - Knowledge base is fastest and most accurate
+      - Website search is slower and less precise
+      - Only give up if nothing works
+   
+   7. Accuracy Rules (Lines 67-70)
+      - Use ONLY tool-provided information
+      - Preserve original wording (don't paraphrase)
+      - Don't invent answers
+      - WHY: Prevents AI hallucination
+   
+   8. Available Tools (Lines 72-79)
+      - Lists all tools AI can use
+      - AI reads this to know what actions are possible
+
+------------------------------------------------------------------------
+9. test_rag.py - TESTING SCRIPT (Verify Knowledge Base)
+------------------------------------------------------------------------
+
+PURPOSE: Tests if the knowledge base (RAG system) is working correctly.
+Runs a simple search to verify documents loaded properly.
+
+HOW TO USE: Run this file BEFORE starting main server to verify setup.
+
+WHAT IT DOES:
+
+1. Checks if OPENAI_API_KEY is in environment (Line 6)
+2. Imports knowledge_base module (triggers document loading) (Line 11)
+3. Verifies retrievers are not None (Line 13)
+4. Tests a sample query: "What is DSC?" (Lines 17-23)
+5. Prints results to console
+
+EXPECTED OUTPUT:
+- ✅ FAISS Indexes Loaded Successfully
+- ✅ Found 5 relevant chunks
+- 📝 Top result preview: [First 150 characters of answer]
+
+IF IT FAILS:
+- ❌ MISSING = API key not set
+- ❌ Import Error = Dependencies not installed
+- ❌ No results found = Documents are empty
+
+------------------------------------------------------------------------
+10. check_data.py - DATA VERIFICATION (Check File Existence)
+------------------------------------------------------------------------
+
+PURPOSE: Simple script to check if local data files exist.
+
+WHAT IT DOES:
+- Looks for data/faq.txt file
+- Prints first 500 characters if found
+- Shows error if missing
+
+NOTE: This seems outdated since the project now uses Google Docs
+instead of local files. Likely a remnant from earlier version.
+
+================================================================================
+                          FRONTEND FILES (HTML/CSS/JavaScript)
+================================================================================
+
+------------------------------------------------------------------------
+1. index.html - CHAT WIDGET STRUCTURE (User Interface)
+------------------------------------------------------------------------
+
+PURPOSE: The visual structure of the chat widget. This is what users see.
+
+STRUCTURE BREAKDOWN:
+
+A. Head Section (Lines 1-8)
+   - Links to CSS file for styling
+   - Sets viewport for mobile responsiveness
+   - Title: "LIA Chat Widget"
+
+B. Toggle Button (Lines 14-19)
+   - Floating circular button (bottom-right corner)
+   - Has TWO icons:
+     * Chat icon (speech bubble) - Shows when closed
+     * Close icon (X) - Shows when open
+   - onclick="toggleChat()" - Opens/closes chat window
+
+C. Chat Window Container (Line 22)
+   - Main chat interface
+   - Hidden by default (display: none)
+   - Shows when toggle button clicked
+
+D. Header (Lines 25-40)
+   - Left side:
+     * Avatar with "L" letter
+     * Name: "Lia Support"
+     * Status: "Online | eMudhra"
+   - Right side:
+     * Refresh button (starts new chat session)
+     * SVG icon with rotation animation
+
+E. Messages Area (Lines 43-48)
+   - Scrollable container for chat messages
+   - Initial welcome message
+   - Messages get appended here dynamically
+
+F. Typing Indicator (Lines 51-54)
+   - Three animated dots (...)
+   - Shows when bot is "thinking"
+   - Hidden by default
+
+G. Input Area (Lines 57-67)
+   - Text input field for user messages
+   - Send button (arrow symbol ➤)
+   - Disclaimer: "This chat is powered by AI..."
+   - WHY: Transparency - users know it's AI
+
+H. Scripts (Lines 72-73)
+   - config.js: Environment configuration
+   - lia-chat.js: All chat functionality/logic
+
+------------------------------------------------------------------------
+2. config.js - ENVIRONMENT CONFIGURATION (Server URLs)
+------------------------------------------------------------------------
+
+PURPOSE: Configures which backend server to connect to based on
+environment (development, QA, production).
+
+IMPORTANT CODE:
+
+A. window.LIA_CONFIG Object (Lines 5-12)
+   - ENV: Current environment ("DEV", "QA", or "PROD")
+   - BASE_URLS: Maps environments to server URLs
+     * DEV: http://localhost:8000 (local development)
+     * QA: https://n8n1.emudhra.net (testing server)
+     * PROD: https://api.emudhra.com (live production)
+
+HOW TO USE:
+- Change ENV value to switch environments
+- EXAMPLE: ENV: "PROD" → Connects to production server
+- WHY: Easy environment switching without code changes
+
+------------------------------------------------------------------------
+3. lia-chat.js - CHAT LOGIC (Brain of Frontend)
+------------------------------------------------------------------------
+
+PURPOSE: Handles all chat functionality - sending messages, receiving
+responses, polling for agent messages, formatting text.
+
+KEY VARIABLES:
+
+A. CONFIG & BASE_URL (Lines 4-5)
+   - Reads from window.LIA_CONFIG (config.js)
+   - BASE_URL: Server address to send requests to
+   - Fallback to localhost if config missing
+
+B. DOM Elements (Lines 9-16)
+   - References to HTML elements for manipulation:
+     * chatWindow: Main chat container
+     * msgContainer: Messages area
+     * inputField: Text input box
+     * typing: Typing indicator
+     * Icons, buttons, etc.
+
+C. Session Variables (Lines 18-19)
+   - chatSessionId: Unique ID for this chat session
+   - pollTimeout: Timer for polling agent messages
+
+IMPORTANT FUNCTIONS:
+
+A. toggleChat() (Lines 26-42)
+   - WHAT IT DOES: Opens/closes chat window
+   - WHEN OPENING:
+     * Shows chat window
+     * Swaps icons (chat → close)
+     * Focuses input field
+     * Scrolls to bottom
+     * Restarts polling for agent messages
+   - WHEN CLOSING:
+     * Hides chat window
+     * Swaps icons (close → chat)
+     * Stops polling (saves resources)
+
+B. startNewChat() (Lines 44-60)
+   - WHAT IT DOES: Starts a fresh conversation
+   - PROCESS:
+     1. Generates unique session ID (timestamp + random string)
+     2. Saves to localStorage (persists across page reloads)
+     3. Resets chat UI with welcome message
+     4. Restarts polling
+   - WHY: Users can start over without refreshing page
+
+C. formatMessage() (Lines 66-77)
+   - WHAT IT DOES: Converts markdown-style text to HTML
+   - CONVERSIONS:
+     * **text** → <b>text</b> (bold)
+     * [Text](URL) → <a href="URL">Text</a> (clickable links)
+     * \n → <br> (line breaks)
+   - WHY: Makes bot responses look nice and clickable
+
+D. addMessage() (Lines 79-86)
+   - WHAT IT DOES: Adds a message bubble to chat
+   - PARAMETERS:
+     * text: Message content
+     * sender: "user" or "bot" (affects styling)
+   - PROCESS:
+     1. Creates div element
+     2. Applies CSS class (lia-message user/bot)
+     3. Formats message content
+     4. Appends to message container
+     5. Auto-scrolls to bottom
+
+E. sendMessage() (Lines 92-126)
+   - WHAT IT DOES: Sends user message to backend
+   
+   STEP-BY-STEP:
+   1. Get text from input field (Line 93)
+   2. Show user message in chat (Line 96)
+   3. Clear input field (Line 97)
+   4. Disable input & button (prevent double-send) (Lines 100-101)
+   5. Show typing indicator (Line 102)
+   6. Send POST request to /chat endpoint (Lines 106-111)
+      - Body: {session_id, message}
+      - Headers: JSON content type
+   7. Receive response (Line 113)
+   8. Hide typing indicator (Line 116)
+   9. Show bot response (Line 118-120)
+   10. Re-enable input (Lines 123-125)
+   
+   ERROR HANDLING:
+   - If network fails: Shows connection error message
+   - Always re-enables input even if error occurs
+
+F. restartPolling() (Lines 132-135)
+   - WHAT IT DOES: Clears old polling timer, starts new one
+   - WHY: Prevents multiple polling loops running simultaneously
+
+G. pollLoop() (Lines 137-155)
+   - WHAT IT DOES: Continuously checks for agent messages
+   
+   HOW IT WORKS:
+   1. Checks if chat is open (Line 139)
+      - If closed: Stop polling (save resources)
+   2. Calls /chat/poll endpoint (Line 143)
+      - Adds timestamp to prevent browser caching
+   3. If messages received (Line 148):
+      - Display each message as bot message
+   4. Schedule next poll in 3 seconds (Line 154)
+   
+   WHY POLLING:
+   - Simple alternative to WebSockets
+   - Works everywhere (no special server setup)
+   - 3-second interval balances responsiveness vs. server load
+
+H. Event Listeners (Lines 161-167)
+   - ENTER key: Sends message (Line 162)
+   - Send button click: Sends message (Line 166)
+   - WHY: Multiple ways to send for better UX
+
+------------------------------------------------------------------------
+4. lia-chat.css - STYLING (Visual Design)
+------------------------------------------------------------------------
+
+PURPOSE: Makes the chat widget look professional and user-friendly.
+
+KEY SECTIONS:
+
+A. Root Widget (Lines 4-8)
+   - position: fixed; bottom: 20px; right: 20px
+     * Keeps widget in bottom-right corner always
+   - z-index: 99999
+     * Ensures widget appears above all other page content
+
+B. Toggle Button (Lines 13-26)
+   - Circular button (width/height: 60px, border-radius: 50%)
+   - Blue background (#0056b3 - eMudhra brand color)
+   - Box shadow for depth effect
+   - Hover effect: Slightly grows (scale: 1.05)
+   - WHY: Eye-catching, invites interaction
+
+C. Chat Window (Lines 31-44)
+   - Size: 360px wide, 550px tall (comfortable for chat)
+   - Rounded corners (border-radius: 16px)
+   - Shadow for elevation effect
+   - Hidden by default (display: none)
+   - Fade-up animation when opening (@keyframes liaFadeUp)
+
+D. Header (Lines 51-75)
+   - Blue background matching toggle button
+   - Contains avatar, name, status, refresh button
+   - Flexbox layout for alignment
+   - Avatar: White circle with "L" letter
+
+E. Messages Area (Lines 80-109)
+   - Scrollable (overflow-y: auto)
+   - Light gray background (#f4f6f8)
+   - Messages styled differently:
+     * Bot messages: White background, left-aligned
+     * User messages: Blue background, right-aligned
+     * Rounded corners with "chat bubble" effect
+   - Links: Blue and underlined for visibility
+
+F. Typing Animation (Lines 114-133)
+   - Three dots that bounce up and down
+   - CSS @keyframes animation
+   - Staggered animation-delay for wave effect
+   - WHY: Visual feedback that bot is working
+
+G. Input Area (Lines 138-159)
+   - Text input: Rounded corners, border on focus
+   - Send button: Circular, blue, arrow icon
+   - Disclaimer text: Small, gray, centered
+   - Flexbox layout for alignment
+
+================================================================================
+                            WORKFLOW SUMMARY
+================================================================================
+
+COMPLETE USER JOURNEY:
+
+1. USER OPENS WEBSITE
+   - Frontend (index.html) loads
+   - JavaScript (lia-chat.js) initializes
+   - Chat widget appears in bottom-right corner
+
+2. USER CLICKS CHAT BUTTON
+   - toggleChat() function runs
+   - Chat window opens
+   - New session ID generated
+   - Shows welcome message: "Enter your mobile number"
+
+3. USER ENTERS MOBILE NUMBER (e.g., 9876543210)
+   - sendMessage() sends to /chat endpoint
+   - main.py receives message
+   - Detects 10-digit pattern (mobile number)
+   - auth.py → send_otp() sends verification code
+   - StateManager saves state: "waiting_for_otp"
+   - Bot responds: "OTP sent to 9876543210. Please enter OTP."
+
+4. USER ENTERS OTP (e.g., 123456)
+   - sendMessage() sends to /chat endpoint
+   - main.py recognizes state: "waiting_for_otp"
+   - auth.py → verify_otp() checks if code is correct
+   - If correct:
+     * StateManager updates: verified=True
+     * tools.py → get_application_details() auto-fetches user data
+     * Bot shows formatted response with application status
+   - If wrong:
+     * Bot asks to try again
+
+5. USER ASKS QUESTION (e.g., "What is DSC?")
+   - sendMessage() sends to /chat endpoint
+   - main.py sees user is verified
+   - Calls agent.py → get_agent_executor()
+   - AI receives question + conversation history
+   - AI reads prompts.py to understand rules
+   - AI follows search chain:
+     a. Calls query_data_tool()
+     b. knowledge_base.py searches FAISS vector database
+     c. Finds relevant FAQ chunks
+     d. Returns answer
+   - AI formats response
+   - Bot shows answer to user
+   - database.py logs conversation in background
+
+6. USER ASKS COMPLEX QUESTION AI CAN'T ANSWER
+   - AI tries all search tools
+   - If all fail, AI includes {{HANDOVER_REQUIRED}} in response
+   - main.py detects handover token
+   - Calls send_to_ameyo() to connect to human agent
+   - StateManager updates: state="handover_active"
+   - Bot: "Connecting you to a support specialist..."
+
+7. HUMAN AGENT JOINS (HANDOVER MODE)
+   - All user messages now go directly to Ameyo (human agent system)
+   - Agent replies come via /send/appusers/.../messages webhook
+   - main.py → receive_from_ameyo() queues agent messages
+   - Frontend polls /chat/poll every 3 seconds
+   - pollLoop() retrieves queued messages
+   - Agent messages appear as bot messages
+   - database.py logs as sender_role="agent"
+
+8. USER CLICKS REFRESH BUTTON
+   - startNewChat() runs
+   - New session ID generated
+   - Chat resets to step 1
+   - User must verify mobile again
+
+================================================================================
+                         CRITICAL DEPENDENCIES
+================================================================================
+
+ENVIRONMENT VARIABLES (.env file):
+
+OPENAI_API_KEY=sk-...                 # OpenAI GPT access
+POSTGRES_DB_URL=postgresql://...      # Database connection
+EMUDHRA_API_URL=https://...           # eMudhra API endpoint
+CLIENT_ACCESS_KEY=emCustomerAPI...    # API authentication key
+AMEYO_BASE_URL=https://...            # Live agent system URL
+
+PYTHON PACKAGES (requirements.txt):
+
+- fastapi: Web framework for building APIs
+- uvicorn: ASGI server to run FastAPI
+- python-dotenv: Load environment variables from .env
+- langchain: AI agent framework
+- langchain-openai: OpenAI integration for LangChain
+- langchain-community: Community tools (DuckDuckGo search, FAISS)
+- psycopg2-binary: PostgreSQL database connector
+- requests: Make HTTP requests to external APIs
+- httpx: Async HTTP client (used by LangChain)
+- faiss-cpu: Vector database for similarity search
+- pydantic: Data validation and settings
+
+DATABASE TABLES (PostgreSQL):
+
+1. chat_transaction_logs
+   - Stores all conversations
+   - Fields: session_id, mobile_number, txn_start_time, txn_end_time, 
+            chat_messages (JSONB array), updated_at
+
+2. active_user_sessions
+   - Stores session state
+   - Fields: session_id, session_data (JSONB object), updated_at
+
+================================================================================
+                            KEY CONCEPTS EXPLAINED
+================================================================================
+
+1. RAG (Retrieval Augmented Generation)
+   - Problem: AI sometimes "hallucinates" (makes up answers)
+   - Solution: First retrieve relevant documents, then generate answer
+   - Flow: User question → Search documents → Pass found info to AI → Answer
+   - In this project: FAISS vector database holds FAQ/Error docs
+
+2. Vector Embeddings
+   - Problem: Computers don't understand text naturally
+   - Solution: Convert text to numbers (vectors) representing meaning
+   - Example: "DSC" and "Digital Signature" have similar vectors
+   - Uses: Similarity search (find related content)
+
+3. FAISS (Facebook AI Similarity Search)
+   - Ultra-fast vector database
+   - Finds similar items in milliseconds
+   - Used here to search knowledge base
+
+4. OTP Authentication
+   - One-Time Password sent to mobile
+   - Proves user owns the phone number
+   - Adds security before showing sensitive application data
+
+5. Session Management
+   - Each browser session gets unique ID
+   - Server remembers conversation context
+   - Stored in database (survives server restart)
+
+6. Polling vs WebSockets
+   - Polling: Frontend repeatedly asks "any new messages?"
+   - WebSockets: Server pushes messages instantly
+   - This project uses polling (simpler, more compatible)
+
+7. CORS (Cross-Origin Resource Sharing)
+   - Browser security: Frontend and backend on different domains
+   - Solution: CORSMiddleware allows cross-domain requests
+   - Configured in main.py (Lines 24-30)
+
+8. Background Tasks
+   - Some operations don't need to finish before responding
+   - Example: Logging to database
+   - FastAPI's BackgroundTasks runs them after response sent
+   - Result: Faster responses for user
+
+9. PII Masking
+   - PII = Personally Identifiable Information
+   - Aadhaar, PAN, Phone numbers are sensitive
+   - Masking: Show only first & last character (e.g., 9XXXXXXXX8)
+   - Protects privacy in database and AI logs
+
+10. AI Agent with Tools
+    - Agent: AI that can perform actions (not just chat)
+    - Tools: Functions AI can call (search, fetch data, etc.)
+    - LangChain: Framework that connects AI to tools
+    - AI decides WHEN to use which tool based on question
+
+================================================================================
+                          TROUBLESHOOTING GUIDE
+================================================================================
+
+PROBLEM: Chat widget doesn't appear
+- CHECK: Is index.html file opened in browser?
+- CHECK: Are config.js and lia-chat.js in same folder?
+- CHECK: Browser console for JavaScript errors (F12 → Console tab)
+
+PROBLEM: "Connection error" when sending message
+- CHECK: Is backend server running? (uvicorn backend.main:app --reload)
+- CHECK: config.js ENV set correctly? (DEV = localhost:8000)
+- CHECK: CORS errors in browser console? (main.py CORSMiddleware)
+
+PROBLEM: "OTP not sent"
+- CHECK: EMUDHRA_API_URL in .env correct?
+- CHECK: CLIENT_ACCESS_KEY in .env correct?
+- CHECK: Network connection to eMudhra API working?
+- CHECK: auth.py console for error messages
+
+PROBLEM: AI not answering questions
+- CHECK: OPENAI_API_KEY in .env set correctly
+- CHECK: Run test_rag.py to verify knowledge base loaded
+- CHECK: Console for "Knowledge Base Loaded!" message
+- CHECK: Google Docs IDs in knowledge_base.py are accessible
+
+PROBLEM: Agent messages not appearing
+- CHECK: AMEYO_BASE_URL in .env correct?
+- CHECK: Webhook /send/appusers/{user_id}/messages receiving calls?
+- CHECK: Frontend polling running? (console.log in pollLoop)
+- CHECK: StateManager.queue_agent_message() being called?
+
+PROBLEM: Database errors
+- CHECK: POSTGRES_DB_URL in .env correct format
+- CHECK: PostgreSQL server running?
+- CHECK: Tables created? (Run CREATE TABLE commands from database.py)
+- CHECK: Connection permissions (username/password correct?)
+
+PROBLEM: Knowledge base not finding answers
+- CHECK: Google Doc IDs correct in knowledge_base.py?
+- CHECK: Documents actually contain the information?
+- CHECK: Search query similar to document wording?
+- TIP: Read debug print statements in tools.py (Lines 61-65)
+
+================================================================================
+                              END OF DOCUMENTATION
+================================================================================
+
+This documentation covers every file, every function, every import, and
+explains WHY each part exists and HOW they work together.
+
+For questions or issues, review the Troubleshooting Guide above.

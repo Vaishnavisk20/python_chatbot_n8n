@@ -1,0 +1,236 @@
+================================================================================
+        INCORRECT ANSWERS ANALYSIS - Questionaries (3).xlsx
+        Total: 146 incorrect out of 301 questions
+================================================================================
+
+COMMON PATTERNS OF FAILURES:
+================================================================================
+
+1. CLASS TYPE CONFUSION (Most Common Issue)
+-------------------------------------------
+Bot consistently says "Class 2" when answer should be "Class 3"
+
+Examples:
+- Q11: Form 10F - Bot says Class 2, Expected: Class 3
+- Q13: Income Tax Portal - Bot says Class 2, Expected: Class 3
+- Q45: Tax filing - Bot says Class 2, Expected: Class 3
+- Q82: Income tax - Bot says Class 2, Expected: Class 3
+- Q83: GST filing - Bot says Class 2, Expected: Class 3
+- Q86: Company registration - Bot says Class 2, Expected: Class 3
+
+
+2. DGFT CERTIFICATE CONFUSION
+------------------------------
+Bot doesn't recognize that DGFT needs special DGFT certificate (not generic Class 2/3)
+
+Examples:
+- Q39: Certificate of Origin - Bot says Class 3, Expected: DGFT certificate
+- Q44: DGFT portal - Bot talks about Class 2/3, Expected: DGFT certificate only
+- Q77: DGFT site - Bot says Class 2, Expected: DGFT certificate
+- Q80: Certificate of Origin - Bot says Class 2, Expected: DGFT DSC
+- Q89: DGFT certificate - Bot says Class 2/3, Expected: DGFT Certificate
+- Q94: DGFT export license - Bot says Class 2, Expected: DGFT certificate
+
+
+3. INDIVIDUAL vs ORGANIZATION COMBO
+------------------------------------
+Bot doesn't specify "Combo" type when needed (just says Individual/Organization)
+
+Examples:
+- Q31: DGFT + ICEGATE - Expected: Individual/Organization Combo for ICEGATE + DGFT DSC
+- Q40: DPIIT - Bot says Class 2, Expected: Class 3 Organization Combo
+- Q41: IREPS tenders - Bot says Class 3, Expected: Class 3 Organization Combo
+- Q42: Tenders - Bot says Class 3, Expected: Class 3 Organization Combo
+- Q65: Central Govt tenders - Expected: Class 3 Organization Combo
+- Q76: ICEGATE - Bot says Class 3, Expected: Class 3 Individual Combo
+- Q79: Partnership tender - Expected: Class 3 Combo
+
+
+4. ENCRYPTION CERTIFICATE REQUIREMENT
+--------------------------------------
+Bot says encryption not mandatory, but it IS mandatory for e-tenders
+
+Example:
+- Q43: e-tenders encryption - Bot says not mandatory, Expected: Encryption mandatory
+
+
+5. PAN/AADHAR LINKING
+---------------------
+Bot gives wrong information about PAN-Aadhar linking requirements
+
+Examples:
+- Q46: PAN-Aadhar linking - Old: Not mandatory, New: Says mandatory (CORRECT)
+- Q55: PAN-Aadhar linking - Old: Unclear, New: Says mandatory (CORRECT)
+- Q63: Can apply without linking - Old: Yes, New: Maybe (STILL WRONG, should be NO)
+- Q93: DSC without Aadhar - Old: Yes, New: No without linking (PARTIAL)
+
+
+6. VIDEO VERIFICATION
+---------------------
+Example:
+- Q49: Video verification - Old: Not mandatory, New: Says mandatory for Class 3 (CORRECT)
+
+
+7. CLASS 2 VALIDITY
+-------------------
+Example:
+- Q50: Is Class 2 valid - Old: Yes it's valid, New: Yes it's valid
+  Expected: "Class 2 Signature is no more Valid"
+  ⚠️ Bot still says Class 2 is valid when it's deprecated!
+
+
+8. MULTIPLE DSC WITH SAME MOBILE
+---------------------------------
+Conflicting answers about using same mobile for multiple DSCs
+
+Examples:
+- Q24: Same mobile for different names - New: No (CORRECT)
+- Q58: 2 DSC same mobile - New: No (CORRECT)
+- Q110: Same mobile for 2 DSC - Old: Yes, New: No (SHOULD BE YES if same KYC)
+
+
+9. USB TOKEN DELIVERY & USAGE
+------------------------------
+Wrong information about token delivery and pre-installation
+
+Examples:
+- Q61: DSC pre-installed on token? - Old: Yes, New: Yes
+  Expected: "Empty token delivered, download DSC after receiving"
+- Q90: Use DSC before token arrives - Old: Yes, New: No (CORRECT)
+
+
+10. PAYMENT & KYC ORDER
+-----------------------
+Example:
+- Q60: Payment before or after KYC - Old: Before, New: Varies
+  Expected: "KYC first, then payment"
+
+
+11. BOARD RESOLUTION FOR PVT LTD
+---------------------------------
+Example:
+- Q78: Board resolution mandatory - Old: Yes, New: Yes
+  Expected: "No, can use Authorized letter or List of directors"
+
+
+12. INDIVIDUAL DSC FOR ORGANIZATION PURPOSES
+---------------------------------------------
+Examples:
+- Q64: Org DSC for AD Code - Old: Yes, New: Yes
+  Expected: "No, need Class 3 Individual Combo"
+- Q98: Individual for DGFT - Old: Yes, New: Yes
+  Expected: "No, must use DGFT certificate"
+
+
+13. DOCUMENT REQUIREMENTS
+--------------------------
+Example:
+- Q85: Documents for individual DSC - Old: PAN, Aadhar, etc.
+  Expected: "If Aadhar linked to mobile, only need Aadhar number, OTP, Video"
+
+
+14. PROCESSING TIME
+--------------------
+Example:
+- Q120: Processing time - Old: 1-3 business days, New: Varies
+  Expected: "30 mins to 1 hour"
+
+
+15. TENDER REQUIREMENTS CONFUSION
+----------------------------------
+Bot doesn't understand that tender needs ORGANIZATION DSC (not individual)
+
+Example:
+- Q56: Individual or Org for tender - Expected: "Organization DSC if applying on behalf of org"
+
+
+16. CERTIFICATE RENEWAL
+------------------------
+Example:
+- Q114: Extend validity by renewal - Old: Yes, New: Yes
+  Expected: "No, cannot extend existing cert validity"
+
+
+17. SOFT COPY DELIVERY FOR NRI
+-------------------------------
+Example:
+- Q4: Soft copy to USA - Old: Yes, New: Yes
+  Expected: "No, cannot deliver soft copy to USA"
+
+
+18. ONE DSC FOR MULTIPLE PURPOSES
+----------------------------------
+Example:
+- Q26: One DSC for tender/DGFT/ITR/GST - Old: Yes, New: Yes
+  Expected: "Different purposes need different DSC types"
+- Q52: One DSC for all including DGFT - Old: Yes, New: Yes
+  Expected: "One DSC can't be used for all, confirm purpose first"
+
+
+19. EPASS 2003 TOKEN COMPATIBILITY
+-----------------------------------
+Example:
+- Q97: Use old ePass 2003 token - Old: Yes can reuse, New: Yes can reuse
+  Expected: "ePass is old version, need new certificate and USB token"
+
+
+20. INVOICE FOR INDIVIDUAL DSC
+-------------------------------
+Example:
+- Q99: Invoice in org name for Individual DSC - Old: Possible, New: Yes
+  Expected: "Individual DSC is personal, can't invoice to org with GSTIN"
+
+
+================================================================================
+KEY FINDINGS:
+================================================================================
+
+1. **Class 2 vs Class 3 Confusion** - Bot defaults to Class 2 for most things
+   Reality: Most government services need Class 3 now
+
+2. **DGFT Certificate Not Recognized** - Bot suggests generic Class 2/3
+   Reality: DGFT needs special DGFT certificate with IEC details
+
+3. **Missing "Combo" Specification** - Bot says "Class 3" but doesn't specify
+   "Signature only" vs "Combo (Signature + Encryption)"
+
+4. **Class 2 Deprecation Unknown** - Bot still recommends Class 2
+   Reality: Class 2 Signature is no longer valid
+
+5. **Organization vs Individual** - Bot doesn't understand context well
+   Example: Tenders need Organization DSC (if on behalf of org)
+
+6. **ICEGATE Specifics** - Bot doesn't know ICEGATE needs Combo certificate
+
+7. **Processing Times Outdated** - Bot says 1-3 days
+   Reality: 30 mins to 1 hour
+
+8. **Document Requirements Changed** - Bot lists many documents
+   Reality: For Aadhar-linked mobile, only need Aadhar + OTP + Video
+
+9. **Token Delivery Misinformation** - Bot says DSC pre-installed
+   Reality: Empty token delivered, must download DSC after
+
+10. **Generic Answers** - Bot gives generic explanations instead of eMudhra-specific
+    correct answers from knowledge base
+
+
+================================================================================
+RECOMMENDATION:
+================================================================================
+
+The chatbot's knowledge base needs updates in these areas:
+
+1. Update Class 2 → Class 3 mappings for all government services
+2. Add DGFT certificate as distinct type (not just Class 2/3)
+3. Specify "Combo" vs "Signature only" for each use case
+4. Mark Class 2 as deprecated/invalid
+5. Update processing times (30 mins - 1 hour, not 1-3 days)
+6. Update document requirements for Aadhar-linked KYC
+7. Correct USB token delivery process (empty token, then download)
+8. Add context awareness (Individual vs Organization based on applicant type)
+9. Update one-DSC-for-all logic (different purposes need different types)
+10. Update ePass 2003 compatibility (deprecated, need new token)
+
+
+================================================================================

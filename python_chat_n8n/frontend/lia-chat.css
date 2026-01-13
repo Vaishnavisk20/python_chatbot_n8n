@@ -1,0 +1,175 @@
+/* ===============================
+   ROOT WIDGET
+   =============================== */
+#lia-chat-widget {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 99999;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+}
+
+/* ===============================
+   TOGGLE BUTTON
+   =============================== */
+#lia-toggle-btn {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #0056b3;
+    color: #ffffff;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+}
+#lia-toggle-btn:hover { transform: scale(1.05); }
+
+/* ===============================
+   CHAT WINDOW
+   =============================== */
+#lia-chat-window {
+    display: none;
+    position: absolute;
+    bottom: 80px;
+    right: 0;
+    width: 360px;
+    height: 550px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #e0e0e0;
+    animation: liaFadeUp 0.3s ease;
+}
+
+@keyframes liaFadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===============================
+   HEADER
+   =============================== */
+.lia-header {
+    background: #0056b3;
+    color: #ffffff;
+    padding: 15px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.lia-header-left { display: flex; align-items: center; gap: 10px; }
+.lia-avatar {
+    width: 36px; height: 36px;
+    background: #ffffff; color: #0056b3;
+    border-radius: 50%; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+}
+.lia-header-info h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.lia-header-info p { margin: 0; font-size: 12px; opacity: 0.9; }
+
+.lia-refresh-btn {
+    background: rgba(255,255,255,0.2);
+    border: none; border-radius: 50%;
+    width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    color: white; cursor: pointer; transition: 0.3s;
+}
+.lia-refresh-btn:hover { background: rgba(255,255,255,0.3); transform: rotate(180deg); }
+.lia-refresh-btn svg { width: 16px; height: 16px; stroke-width: 2; }
+
+/* ===============================
+   MESSAGES AREA
+   =============================== */
+.lia-messages {
+    flex: 1;
+    padding: 15px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #f4f6f8;
+}
+.lia-message {
+    max-width: 80%;
+    padding: 10px 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    border-radius: 12px;
+    word-wrap: break-word;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+.lia-message.bot {
+    background: #ffffff; color: #333;
+    align-self: flex-start;
+    border-bottom-left-radius: 2px;
+    border: 1px solid #e0e0e0;
+}
+.lia-message.user {
+    background: #0056b3; color: #ffffff;
+    align-self: flex-end;
+    border-bottom-right-radius: 2px;
+}
+.lia-message a { color: #0056b3; text-decoration: underline; font-weight: 600; }
+.lia-message.user a { color: #fff; }
+
+/* ===============================
+   TYPING ANIMATION
+   =============================== */
+.lia-typing {
+    display: none;
+    margin: 0 15px 10px;
+    background: #ffffff;
+    width: fit-content;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid #e0e0e0;
+}
+.lia-typing span {
+    display: inline-block;
+    width: 6px; height: 6px;
+    background: #999;
+    border-radius: 50%;
+    margin: 0 2px;
+    animation: liaTyping 1.4s infinite both;
+}
+.lia-typing span:nth-child(1) { animation-delay: 0s; }
+.lia-typing span:nth-child(2) { animation-delay: 0.2s; }
+.lia-typing span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes liaTyping {
+    0%, 80%, 100% { transform: scale(0); }
+    40% { transform: scale(1); }
+}
+
+/* ===============================
+   INPUT AREA
+   =============================== */
+.lia-input-area {
+    padding: 12px;
+    border-top: 1px solid #e0e0e0;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.lia-input-row { display: flex; align-items: center; gap: 8px; }
+#lia-input {
+    flex: 1; padding: 10px 14px;
+    border-radius: 20px; border: 1px solid #ccc;
+    font-size: 14px; outline: none; transition: border 0.2s;
+}
+#lia-input:focus { border-color: #0056b3; }
+#lia-send-btn {
+    width: 40px; height: 40px;
+    border-radius: 50%; background: #0056b3;
+    color: white; border: none; cursor: pointer;
+    font-size: 18px; display: flex; align-items: center; justify-content: center;
+}
+#lia-send-btn:hover { background: #004494; }
+.lia-disclaimer { font-size: 10px; color: #888; text-align: center; }

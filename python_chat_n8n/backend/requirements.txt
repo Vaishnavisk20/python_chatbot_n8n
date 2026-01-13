@@ -1,0 +1,25 @@
+# --- Web Server & API Framework ---
+fastapi
+uvicorn
+pydantic
+python-dotenv
+requests
+
+# --- Database (PostgreSQL) ---
+psycopg2-binary
+
+# --- AI & LangChain Ecosystem (Stable Versions) ---
+# Pinned to ensure AgentExecutor imports work correctly
+langchain==0.1.16
+langchain-community==0.0.34
+langchain-core==0.1.46
+langchain-openai==0.1.4
+openai
+
+# --- RAG & Vector Store ---
+faiss-cpu
+tiktoken
+beautifulsoup4
+
+# --- Tools ---
+duckduckgo-search
